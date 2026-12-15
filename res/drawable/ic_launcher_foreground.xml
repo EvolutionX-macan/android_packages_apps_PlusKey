@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: 2026 AxionOS-macan
+     SPDX-License-Identifier: Apache-2.0
+-->
+<!-- The Plus Key glyph: the side of the phone with its key being pressed.
+     Shape taken from the OxygenOS Settings "Shortcut button" icon (magic_cube_ic_oplus).
+     Also used as the monochrome layer for themed icons. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <group
+        android:scaleX="3.0"
+        android:scaleY="3.0"
+        android:translateX="14.78"
+        android:translateY="10.47">
+
+        <path
+            android:fillColor="@android:color/system_accent1_700"
+            android:pathData="M10.508,13.327C10.662,13.137 10.662,12.865 10.508,12.674L9.324,11.208C9.017,10.827 8.401,11.044 8.401,11.534L8.401,12.386L6.443,12.386C6.104,12.386 5.828,12.661 5.828,13.001C5.828,13.34 6.104,13.616 6.443,13.616L8.401,13.616L8.401,14.467C8.401,14.957 9.017,15.175 9.324,14.793L10.508,13.327Z" />
+
+        <path
+            android:fillColor="@android:color/system_accent1_700"
+            android:pathData="M16.662,7.732L16.58,7.731C16.203,7.731 15.882,7.731 15.6,7.803C14.78,8.011 14.139,8.651 13.931,9.471C13.859,9.754 13.86,10.075 13.86,10.452L13.86,10.534V20.538C13.86,20.952 14.196,21.288 14.61,21.288C15.024,21.288 15.36,20.952 15.36,20.538V10.534C15.36,10.029 15.366,9.916 15.385,9.841C15.458,9.554 15.682,9.329 15.969,9.256C16.044,9.237 16.157,9.232 16.662,9.232H19.566C19.98,9.232 20.316,8.896 20.316,8.482C20.316,8.067 19.98,7.732 19.566,7.732H16.662ZM12.493,10.474C12.031,10.474 11.658,10.852 11.662,11.314L11.697,14.705C11.702,15.16 12.073,15.527 12.528,15.527H13.094C13.237,15.527 13.354,15.411 13.354,15.268V10.734C13.354,10.591 13.237,10.474 13.094,10.474H12.493Z" />
+    </group>
+</vector>

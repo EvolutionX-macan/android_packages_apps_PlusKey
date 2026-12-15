@@ -1,12 +1,15 @@
+/*
+ * SPDX-FileCopyrightText: 2026 AxionOS-macan
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 package com.oplus.pluskey.actions;
+
 
 import android.content.Context;
 
-/**
- * Common interface for the eight Plus Key actions. Each implementation
- * does its thing and is responsible for its own UX feedback (toast, vibe,
- * sound). Returns nothing — fire-and-forget on long-press.
- */
+/** Something the Plus Key can do. */
 public interface Action {
-    void run(Context ctx);
+    /** Runs the action. {@code done} must be called once it has finished. */
+    void run(Context ctx, Runnable done);
 }

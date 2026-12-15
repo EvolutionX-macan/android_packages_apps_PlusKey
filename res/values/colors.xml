@@ -1,18 +1,27 @@
 <?xml version="1.0" encoding="utf-8"?>
+<!--
+     SPDX-FileCopyrightText: 2026 AxionOS-macan
+     SPDX-License-Identifier: Apache-2.0
+-->
 <resources>
-    <!-- per-action accent colors used by the glowing oval. Hand-picked to
-         feel "vibrant but premium" against a dark surface; light theme uses
-         the same hues at higher value so the glow still reads. -->
-    <color name="accent_sound_vib">#FF5C46</color>  <!-- warm coral -->
-    <color name="accent_dnd">#7A6CFF</color>        <!-- twilight indigo -->
-    <color name="accent_camera">#FFB347</color>     <!-- amber -->
-    <color name="accent_flashlight">#FFE066</color> <!-- soft yellow -->
-    <color name="accent_screenshot">#5BC0EB</color> <!-- sky -->
-    <color name="accent_recorder">#FF6FB1</color>   <!-- pink -->
-    <color name="accent_translate">#4DD699</color>  <!-- mint -->
-    <color name="accent_open_app">#9C8CFF</color>   <!-- soft violet -->
-    <color name="accent_none">#7C8794</color>       <!-- slate (muted) -->
+    <!-- Ring colours per action. Two or more colours make a rotating gradient. -->
+    <color name="ring_sound">#F0533F</color>
+    <color name="ring_dnd">#B7AEF5</color>
+    <color name="ring_camera">#F0A33A</color>
+    <color name="ring_flashlight">#F5D25A</color>
+    <color name="ring_screenshot">#4CC6CC</color>
+    <color name="ring_recorder">#EE4B3E</color>
+    <color name="ring_translate">#6EA6E0</color>
+    <color name="ring_media">#5BCB8B</color>
+    <color name="ring_open_app">#A08EF7</color>
+    <color name="ring_none">#7D7D80</color>
 
-    <color name="oval_dim">#212121</color>
-    <color name="oval_dim_night">#0F0F10</color>
+    <color name="ring_cts_1">#4F8BFF</color>
+    <color name="ring_cts_2">#F06B8B</color>
+    <color name="ring_cts_3">#F8D766</color>
+    <color name="ring_cts_4">#6EE0A6</color>
+
+    <color name="ring_assistant_1">#4F8BFF</color>
+    <color name="ring_assistant_2">#9B72CB</color>
+    <color name="ring_assistant_3">#D96570</color>
 </resources>

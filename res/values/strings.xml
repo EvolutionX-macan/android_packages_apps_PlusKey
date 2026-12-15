@@ -1,67 +1,71 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
+<!--
+     SPDX-FileCopyrightText: 2026 AxionOS-macan
+     SPDX-License-Identifier: Apache-2.0
+-->
+<resources xmlns:xliff="urn:oasis:names:tc:xliff:document:1.2">
     <string name="app_name">Plus Key</string>
-    <string name="ai_title">AI</string>
 
-    <string name="service_running">Plus Key handler running</string>
-    <string name="long_press_hint">Press and hold to use</string>
-    <string name="short_press">Short press</string>
-    <string name="long_press">Long press</string>
-    <string name="pluskey_settings">Plus Key settings</string>
-    <string name="setting_short_screen_on_only">Short press only when screen is on</string>
-    <string name="setting_camera_trigger">Use as camera trigger</string>
-    <string name="setting_camera_trigger_apps">Camera trigger apps</string>
+    <!-- Main page -->
+    <string name="press">Press</string>
+    <string name="press_and_hold">Press and hold</string>
+    <string name="in_use">In use</string>
+    <string name="set">Set</string>
+    <string name="options">Options</string>
+    <string name="option_camera_shutter">Shutter button in camera</string>
+    <string name="option_camera_shutter_summary">While a camera is open, the Plus Key takes a photo instead</string>
+    <string name="screen_off_title">Press with the screen off</string>
+    <string name="screen_off_wake">Wake the screen</string>
+    <string name="screen_off_run">Run its action</string>
+    <string name="screen_off_nothing">Do nothing</string>
+    <string name="screen_off_footer">Press and hold always runs its action and leaves the screen off.</string>
+    <string name="default_camera">Default camera</string>
+    <string name="choose_app">Choose an app</string>
+    <string name="camera_app">Camera app</string>
 
-    <!-- Action labels + descriptions. Descriptions use the OnePlus stock
-         pattern: "Press and hold to <verb> &quot;Target&quot;." -->
+    <!-- Descriptions in the ring: "<gesture> to <what the action does>". -->
+    <string name="desc_press">Press to <xliff:g id="action">%1$s</xliff:g></string>
+    <string name="desc_hold">Press and hold to <xliff:g id="action">%1$s</xliff:g></string>
+    <string name="desc_none_press">Pressing won\'t perform any action.</string>
+    <string name="desc_none_hold">Pressing and holding won\'t perform any action.</string>
+
+    <!-- Actions: short labels for the ring title, and what they do. -->
     <string name="action_none">No action</string>
-    <string name="action_none_desc">Does nothing</string>
-    <string name="action_sound_vib">Sound &amp; vibration</string>
-    <string name="action_sound_vib_desc">Switch ring, vibrate, or silent</string>
+    <string name="action_sound_mode">Sound &amp; vibration</string>
+    <string name="action_sound_mode_does">switch to Ring, Vibrate, or Silent mode.</string>
     <string name="action_dnd">Do Not Disturb</string>
-    <string name="action_dnd_desc">Toggle Do Not Disturb</string>
+    <string name="action_dnd_does">turn Do Not Disturb on or off.</string>
     <string name="action_camera">Camera</string>
-    <string name="action_camera_desc">Open Camera</string>
+    <string name="action_camera_does">open \u201c<xliff:g id="app">%1$s</xliff:g>\u201d, even from the lock screen.</string>
     <string name="action_flashlight">Flashlight</string>
-    <string name="action_flashlight_desc">Toggle the flashlight</string>
+    <string name="action_flashlight_does">turn the flashlight on or off.</string>
     <string name="action_screenshot">Screenshot</string>
-    <string name="action_screenshot_desc">Take a screenshot</string>
+    <string name="action_screenshot_does">capture the screen.</string>
+    <string name="action_circle_to_search">Circle to Search</string>
+    <string name="action_circle_to_search_does">search anything on your screen.</string>
+    <string name="action_assistant">Assistant</string>
+    <string name="action_assistant_does">talk to your digital assistant.</string>
+    <string name="action_media">Play / pause</string>
+    <string name="action_media_does">play or pause what\'s playing.</string>
     <string name="action_recorder">Recorder</string>
-    <string name="action_recorder_desc">Start a sound recording</string>
+    <string name="action_recorder_does">open the sound recorder.</string>
     <string name="action_translate">Translate</string>
-    <string name="action_translate_desc">Open Translate</string>
+    <string name="action_translate_does">open Google Translate.</string>
     <string name="action_open_app">Open app</string>
-    <string name="action_open_app_desc">Open the chosen app</string>
-    <string name="action_open_app_desc_named">Open %1$s</string>
-    <string name="action_open_app_pick_summary">Choose app</string>
-    <string name="action_open_app_pick_title">Choose an app</string>
+    <string name="action_open_app_does">open \u201c<xliff:g id="app">%1$s</xliff:g>\u201d.</string>
+    <string name="action_open_app_pick">open an app you choose.</string>
 
-    <!-- Action feedback -->
-    <string name="feedback_silent">Silent</string>
-    <string name="feedback_vibrate">Vibrate</string>
+    <!-- Feedback shown when an action runs -->
     <string name="feedback_ring">Ring</string>
+    <string name="feedback_vibrate">Vibrate</string>
+    <string name="feedback_silent">Silent</string>
     <string name="feedback_dnd_on">Do Not Disturb on</string>
     <string name="feedback_dnd_off">Do Not Disturb off</string>
-    <string name="feedback_dnd_no_perm">Grant DND access in Settings to use this</string>
-    <string name="feedback_flash_unavailable">No flashlight available</string>
-    <string name="feedback_translate_installing">Install Google Translate, it will open automatically</string>
-    <string name="feedback_todo">Coming soon</string>
-
-    <!-- Camera mode picker -->
-    <string name="camera_mode_label">Camera mode</string>
-    <string name="camera_mode_photo">Photo</string>
-    <string name="camera_mode_video">Video</string>
-    <string name="camera_mode_selfie">Selfie</string>
-    <string name="camera_mode_portrait">Portrait</string>
-    <string name="camera_mode_macro">Macro</string>
-    <string name="camera_mode_slo_mo">Slow motion</string>
-
-    <!-- Bottom CTA pill: shows "In use" for the currently saved action,
-         "Set" otherwise (tapping persists the centred chip). -->
-    <string name="in_use">In use</string>
-    <string name="set_action">Set</string>
-
-    <!-- AI page placeholder -->
-    <string name="ai_coming_soon">Coming soon</string>
-    <string name="ai_coming_soon_subtitle">On-device AI features for the OnePlus 13s land here.</string>
+    <string name="feedback_flashlight_unavailable">Flashlight isn\'t available right now</string>
+    <string name="feedback_circle_to_search_unavailable">Circle to Search isn\'t available</string>
+    <string name="feedback_assistant_unavailable">No digital assistant app is set</string>
+    <string name="feedback_circle_to_search_locked">Unlock your phone to use Circle to Search</string>
+    <string name="feedback_no_translate">Google Translate isn\'t installed</string>
+    <string name="feedback_no_recorder">No sound recorder installed</string>
+    <string name="feedback_no_app">Choose an app for the Plus Key in Settings</string>
 </resources>

@@ -1,95 +1,92 @@
+/*
+ * SPDX-FileCopyrightText: 2026 AxionOS-macan
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 package com.oplus.pluskey;
 
+import android.content.ContentResolver;
 import android.content.Context;
 import android.provider.Settings.System;
+import android.text.TextUtils;
 
-import java.util.LinkedHashSet;
-import java.util.Set;
+import lineageos.providers.LineageSettings;
 
-/** Tiny wrapper around Settings.System for our prefs. */
+/** Plus Key preferences, stored in Settings.System and LineageSettings.System. */
 public final class Settings {
     private Settings() {}
 
-    /** @return the persisted action id, or {@link Constants#ACTION_UNSET} if
-     *  the user has never picked one. The receiver uses the sentinel to know
-     *  it should open the picker Activity instead of dispatching. */
-    public static int getAction(Context ctx) {
-        return getAction(ctx, true);
-    }
-
     public static int getAction(Context ctx, boolean longPress) {
         return System.getInt(ctx.getContentResolver(),
-                longPress ? Constants.KEY_PLUSKEY_ACTION : Constants.KEY_PLUSKEY_SHORT_ACTION,
-                Constants.ACTION_UNSET);
-    }
-
-    public static void setAction(Context ctx, int action) {
-        setAction(ctx, true, action);
+                longPress ? Constants.KEY_LONG_ACTION : Constants.KEY_SHORT_ACTION,
+                longPress ? Constants.DEFAULT_LONG_ACTION : Constants.DEFAULT_SHORT_ACTION);
     }
 
     public static void setAction(Context ctx, boolean longPress, int action) {
         System.putInt(ctx.getContentResolver(),
-                longPress ? Constants.KEY_PLUSKEY_ACTION : Constants.KEY_PLUSKEY_SHORT_ACTION,
-                action);
+                longPress ? Constants.KEY_LONG_ACTION : Constants.KEY_SHORT_ACTION, action);
     }
 
-    public static int getCameraMode(Context ctx) {
-        return System.getInt(ctx.getContentResolver(),
-                Constants.KEY_PLUSKEY_CAMERA_MODE, Constants.CAM_MODE_PHOTO);
+    /** What a press does while the screen is off. Press and hold always runs its action. */
+    public static final int SCREEN_OFF_WAKE = 0;
+    public static final int SCREEN_OFF_RUN = 1;
+    public static final int SCREEN_OFF_NOTHING = 2;
+
+    /**
+     * Stored as before, so nothing is lost: "wake the screen" is Lineage's
+     * assist key setting, "do nothing" is the old screen-on-only switch.
+     */
+    public static int getScreenOffPress(Context ctx) {
+        if (getLineage(ctx, LineageSettings.System.ASSIST_WAKE_SCREEN)) return SCREEN_OFF_WAKE;
+        return System.getInt(ctx.getContentResolver(), Constants.KEY_SHORT_SCREEN_ON_ONLY, 0) == 1
+                ? SCREEN_OFF_NOTHING : SCREEN_OFF_RUN;
     }
 
-    public static void setCameraMode(Context ctx, int mode) {
-        System.putInt(ctx.getContentResolver(), Constants.KEY_PLUSKEY_CAMERA_MODE, mode);
+    public static void setScreenOffPress(Context ctx, int choice) {
+        putLineage(ctx, LineageSettings.System.ASSIST_WAKE_SCREEN, choice == SCREEN_OFF_WAKE);
+        System.putInt(ctx.getContentResolver(), Constants.KEY_SHORT_SCREEN_ON_ONLY,
+                choice == SCREEN_OFF_NOTHING ? 1 : 0);
     }
 
-    public static boolean isShortPressScreenOnOnly(Context ctx) {
-        return System.getInt(ctx.getContentResolver(),
-                Constants.KEY_PLUSKEY_SHORT_SCREEN_ON_ONLY, 0) == 1;
+    /** Package of the app the Camera action opens, or null for the default camera. */
+    public static String getCameraApp(Context ctx) {
+        return emptyToNull(System.getString(ctx.getContentResolver(), Constants.KEY_CAMERA_APP));
     }
 
-    public static void setShortPressScreenOnOnly(Context ctx, boolean enabled) {
-        System.putInt(ctx.getContentResolver(),
-                Constants.KEY_PLUSKEY_SHORT_SCREEN_ON_ONLY, enabled ? 1 : 0);
+    public static void setCameraApp(Context ctx, String pkg) {
+        System.putString(ctx.getContentResolver(), Constants.KEY_CAMERA_APP, pkg);
     }
 
-    public static boolean isCameraTriggerEnabled(Context ctx) {
-        return System.getInt(ctx.getContentResolver(),
-                Constants.KEY_PLUSKEY_CAMERA_TRIGGER, 0) == 1;
+    /** Package of the app the Open app action opens, or null when none was chosen. */
+    public static String getOpenApp(Context ctx) {
+        return emptyToNull(System.getString(ctx.getContentResolver(), Constants.KEY_OPEN_APP));
     }
 
-    public static void setCameraTriggerEnabled(Context ctx, boolean enabled) {
-        System.putInt(ctx.getContentResolver(),
-                Constants.KEY_PLUSKEY_CAMERA_TRIGGER, enabled ? 1 : 0);
+    public static void setOpenApp(Context ctx, String pkg) {
+        System.putString(ctx.getContentResolver(), Constants.KEY_OPEN_APP, pkg);
     }
 
-    public static Set<String> getCameraTriggerPkgs(Context ctx) {
-        String raw = System.getString(ctx.getContentResolver(),
-                Constants.KEY_PLUSKEY_CAMERA_TRIGGER_PKGS);
-        Set<String> out = new LinkedHashSet<>();
-        if (raw == null || raw.isEmpty()) return out;
-        for (String pkg : raw.split(",")) {
-            if (!pkg.isEmpty()) out.add(pkg);
-        }
-        return out;
+    // The framework handles the shutter itself (PhoneWindowManager), so it
+    // lives in LineageSettings next to the other assist key options.
+
+    public static boolean isCameraShutter(Context ctx) {
+        return getLineage(ctx, LineageSettings.System.ASSIST_CAMERA_SHUTTER);
     }
 
-    public static void setCameraTriggerPkgs(Context ctx, Set<String> pkgs) {
-        StringBuilder sb = new StringBuilder();
-        for (String pkg : pkgs) {
-            if (pkg == null || pkg.isEmpty()) continue;
-            if (sb.length() > 0) sb.append(',');
-            sb.append(pkg);
-        }
-        System.putString(ctx.getContentResolver(),
-                Constants.KEY_PLUSKEY_CAMERA_TRIGGER_PKGS, sb.toString());
+    public static void setCameraShutter(Context ctx, boolean enabled) {
+        putLineage(ctx, LineageSettings.System.ASSIST_CAMERA_SHUTTER, enabled);
     }
 
-    /** Package name of the user-picked "Open app" target, or null if unset. */
-    public static String getOpenAppPkg(Context ctx) {
-        return System.getString(ctx.getContentResolver(), Constants.KEY_PLUSKEY_OPEN_APP_PKG);
+    private static boolean getLineage(Context ctx, String key) {
+        return LineageSettings.System.getInt(ctx.getContentResolver(), key, 0) == 1;
     }
 
-    public static void setOpenAppPkg(Context ctx, String pkg) {
-        System.putString(ctx.getContentResolver(), Constants.KEY_PLUSKEY_OPEN_APP_PKG, pkg);
+    private static void putLineage(Context ctx, String key, boolean enabled) {
+        ContentResolver cr = ctx.getContentResolver();
+        LineageSettings.System.putInt(cr, key, enabled ? 1 : 0);
+    }
+
+    private static String emptyToNull(String s) {
+        return TextUtils.isEmpty(s) ? null : s;
     }
 }

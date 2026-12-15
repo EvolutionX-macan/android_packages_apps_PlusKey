@@ -1,14 +1,13 @@
-// Plus Key — settings + handler for the OnePlus 13s programmable side button.
+//
+// SPDX-FileCopyrightText: 2026 AxionOS-macan
+// SPDX-License-Identifier: Apache-2.0
+//
 
 android_app {
     name: "PlusKey",
 
-    defaults: ["SettingsLibDefaults"],
-
     srcs: ["src/**/*.java"],
     resource_dirs: ["res"],
-
-    manifest: "AndroidManifest.xml",
 
     platform_apis: true,
     certificate: "platform",
@@ -18,15 +17,14 @@ android_app {
 
     static_libs: [
         "androidx.appcompat_appcompat",
+        "androidx.coordinatorlayout_coordinatorlayout",
         "androidx.core_core",
-        "androidx.dynamicanimation_dynamicanimation",
-        "androidx.preference_preference",
         "androidx.recyclerview_recyclerview",
         "com.google.android.material_material",
-        "SettingsLibPreference",
+        "org.lineageos.platform.internal",
     ],
 
     optimize: {
-        enabled: false,
+        proguard_flags_files: ["proguard.flags"],
     },
 }

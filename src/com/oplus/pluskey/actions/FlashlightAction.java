@@ -1,51 +1,91 @@
+/*
+ * SPDX-FileCopyrightText: 2026 AxionOS-macan
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 package com.oplus.pluskey.actions;
+
 
 import android.content.Context;
 import android.hardware.camera2.CameraAccessException;
 import android.hardware.camera2.CameraCharacteristics;
 import android.hardware.camera2.CameraManager;
+import android.os.Handler;
+import android.os.Looper;
 import android.util.Log;
 
 import com.oplus.pluskey.Constants;
 import com.oplus.pluskey.R;
 
-/** Toggles the flashlight via Camera2 torch mode. State is read from the
- *  CameraManager.TorchCallback the first time we run; afterwards we track
- *  it ourselves to avoid a second listener registration. */
-public class FlashlightAction implements Action {
-
-    private static volatile boolean sTorchOn = false;
-    private static volatile String sTorchCameraId = null;
+/**
+ * Toggles the flashlight. The current torch state comes from a torch
+ * callback, which reports it on registration, so the toggle stays right
+ * when the torch was switched from Quick Settings.
+ */
+class FlashlightAction implements Action {
+    private static final long TIMEOUT_MS = 1000;
 
     @Override
-    public void run(Context ctx) {
+    public void run(Context ctx, Runnable done) {
         CameraManager cm = ctx.getSystemService(CameraManager.class);
-        if (cm == null) return;
-        try {
-            String camId = pickRearCamera(cm);
-            if (camId == null) {
-                Feedback.show(ctx, R.string.feedback_flash_unavailable);
-                return;
-            }
-            sTorchCameraId = camId;
-            sTorchOn = !sTorchOn;
-            cm.setTorchMode(camId, sTorchOn);
-            Haptics.confirm(ctx);
-        } catch (CameraAccessException e) {
-            Log.e(Constants.TAG, "torch toggle failed", e);
-            sTorchOn = !sTorchOn; // revert
+        String cameraId = torchCamera(cm);
+        if (cameraId == null) {
+            Feedback.toast(ctx, R.string.feedback_flashlight_unavailable);
+            done.run();
+            return;
         }
+
+        Handler handler = new Handler(Looper.getMainLooper());
+        CameraManager.TorchCallback callback = new CameraManager.TorchCallback() {
+            private boolean mHandled;
+
+            @Override
+            public void onTorchModeChanged(String id, boolean enabled) {
+                if (mHandled || !cameraId.equals(id)) return;
+                finish();
+                try {
+                    cm.setTorchMode(cameraId, !enabled);
+                    Feedback.click(ctx);
+                } catch (CameraAccessException e) {
+                    Log.w(Constants.TAG, "can't set torch", e);
+                    Feedback.toast(ctx, R.string.feedback_flashlight_unavailable);
+                }
+            }
+
+            @Override
+            public void onTorchModeUnavailable(String id) {
+                if (mHandled || !cameraId.equals(id)) return;
+                finish();
+                // The camera is in use, so the torch can't be switched.
+                Feedback.toast(ctx, R.string.feedback_flashlight_unavailable);
+            }
+
+            private void finish() {
+                mHandled = true;
+                handler.removeCallbacksAndMessages(null);
+                cm.unregisterTorchCallback(this);
+                done.run();
+            }
+        };
+        cm.registerTorchCallback(callback, handler);
+        handler.postDelayed(() -> {
+            cm.unregisterTorchCallback(callback);
+            done.run();
+        }, TIMEOUT_MS);
     }
 
-    private static String pickRearCamera(CameraManager cm) throws CameraAccessException {
-        for (String id : cm.getCameraIdList()) {
-            CameraCharacteristics c = cm.getCameraCharacteristics(id);
-            Boolean hasFlash = c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE);
-            Integer facing  = c.get(CameraCharacteristics.LENS_FACING);
-            if (Boolean.TRUE.equals(hasFlash)
-                    && facing != null && facing == CameraCharacteristics.LENS_FACING_BACK) {
-                return id;
+    private static String torchCamera(CameraManager cm) {
+        try {
+            for (String id : cm.getCameraIdList()) {
+                CameraCharacteristics c = cm.getCameraCharacteristics(id);
+                Integer facing = c.get(CameraCharacteristics.LENS_FACING);
+                if (Boolean.TRUE.equals(c.get(CameraCharacteristics.FLASH_INFO_AVAILABLE))
+                        && facing != null && facing == CameraCharacteristics.LENS_FACING_BACK) {
+                    return id;
+                }
             }
+        } catch (CameraAccessException e) {
+            Log.w(Constants.TAG, "can't list cameras", e);
         }
         return null;
     }

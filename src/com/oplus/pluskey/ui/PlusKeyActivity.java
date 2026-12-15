@@ -1,443 +1,377 @@
+/*
+ * SPDX-FileCopyrightText: 2026 AxionOS-macan
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 package com.oplus.pluskey.ui;
 
-import android.animation.ArgbEvaluator;
-import android.app.Activity;
-import android.content.res.ColorStateList;
+import android.content.Intent;
+import android.content.pm.PackageManager;
+import android.graphics.drawable.Drawable;
 import android.os.Bundle;
-import android.view.Gravity;
+import android.view.GestureDetector;
+import android.view.MotionEvent;
 import android.view.View;
-import android.view.animation.DecelerateInterpolator;
-import android.widget.ImageButton;
+import android.view.ViewGroup;
+import android.widget.Button;
 import android.widget.ImageView;
-import android.widget.PopupMenu;
 import android.widget.TextView;
 
-import androidx.annotation.NonNull;
-import androidx.recyclerview.widget.LinearLayoutManager;
-import androidx.recyclerview.widget.LinearSmoothScroller;
-import androidx.recyclerview.widget.LinearSnapHelper;
-import androidx.recyclerview.widget.RecyclerView;
-import androidx.recyclerview.widget.RecyclerView.SmoothScroller;
+import androidx.activity.result.ActivityResultLauncher;
+import androidx.activity.result.contract.ActivityResultContracts;
+import androidx.appcompat.app.AppCompatActivity;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 
 import com.google.android.material.appbar.MaterialToolbar;
+import com.google.android.material.button.MaterialButtonToggleGroup;
 import com.oplus.pluskey.Constants;
 import com.oplus.pluskey.R;
 import com.oplus.pluskey.Settings;
-import com.oplus.pluskey.actions.Haptics;
-import com.oplus.pluskey.service.AssistantRoleClearer;
+import com.oplus.pluskey.actions.Actions;
+import com.oplus.pluskey.actions.CameraAction;
+import com.oplus.pluskey.actions.Feedback;
+
+import java.lang.ref.WeakReference;
+import java.util.List;
 
 /**
- * Plus Key settings — the slick page from pluskey.webp.
- *
- * <p>Interaction model:
- * <ol>
- *   <li>The chip row at the bottom snaps the touched / scrolled chip into
- *       the screen-centre slot (LinearSnapHelper). Whichever chip lands in
- *       the centre is the "focused" action.</li>
- *   <li>The big pill above shows that focused action's icon + label +
- *       description, with a zoom-in entry whenever the focus changes.</li>
- *   <li>The bottom CTA pill says <b>"Set"</b> while the focused chip differs
- *       from what's persisted; tapping it writes the new selection. Once
- *       saved, the CTA flips to <b>"In use"</b> and goes inert.</li>
- *   <li>Camera focused → a Material 3 styled mode dropdown appears between
- *       the description and the chip row; tapping it opens a PopupMenu.</li>
- * </ol>
+ * Plus Key settings, laid out like the stock "Shortcut button" page: a ring in
+ * the colour of the focused action, a row of actions to scroll through, and a
+ * button that assigns the focused action to the press or press-and-hold.
  */
-public class PlusKeyActivity extends Activity {
+public class PlusKeyActivity extends AppCompatActivity {
+    private static final String STATE_HOLD = "hold";
+    private static final String STATE_FOCUSED = "focused";
 
-    private GlowingPillView mHalo;
-    private ImageView mActionIcon;
-    private TextView mActionLabel, mActionDesc;
-    private View mPillContent;     // wrapper around icon+label+desc
-    private View mOpenAppPicker;
-    private TextView mOpenAppPickerLabel;
-    private View mCameraPicker;
-    private TextView mCameraPickerLabel;
-    private TextView mGestureSelector;
-    private TextView mCtaButton;
-    private RecyclerView mChipRow;
-    private ActionChipAdapter mAdapter;
+    private static WeakReference<PlusKeyActivity> sResumed = new WeakReference<>(null);
 
-    private boolean mEditingLongPress = true;
-    private int mSavedActionId;       // the user's persisted choice (-1 = unset)
-    private int mFocusedActionId;     // whichever chip is currently centred
+    private final RingView.Ring mRing = new RingView.Ring();
+    private RingView mRingView;
+    private View mRingContent;
+    private ImageView mIcon;
+    private TextView mTitle;
+    private TextView mDesc;
+    private TextView mChip;
+    private Button mCta;
+    private ActionCarousel mCarousel;
+    private List<Actions.Item> mShown;
 
-    @Override
-    protected void onResume() {
-        super.onResume();
-        // If the user just came back from AppPickerActivity having chosen
-        // a different target package, re-render the description so it
-        // reflects the new app's name without requiring a chip re-scroll.
-        if (mFocusedActionId == Constants.ACTION_OPEN_APP) {
-            renderFocus(mFocusedActionId, /*animate=*/false);
-        }
+    private float mTitleSize;
+    private boolean mLongPress;
+    private int mFocused;
+    private boolean mSetAfterPick;
+
+    private ActivityResultLauncher<Intent> mAppPicker;
+
+    /** Called by the receiver, so the page reacts when the key is pressed. */
+    public static void notifyKeyPressed(boolean longPress) {
+        PlusKeyActivity activity = sResumed.get();
+        if (activity != null) activity.runOnUiThread(() -> activity.mRing.pulse(longPress));
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         setContentView(R.layout.activity_pluskey);
 
-        AssistantRoleClearer.clearOnce(this);
-
-        MaterialToolbar tb = findViewById(R.id.toolbar);
-        tb.setNavigationOnClickListener(v -> finish());
-        ImageButton settingsButton = new ImageButton(this);
-        settingsButton.setImageResource(R.drawable.ic_settings);
-        settingsButton.setBackgroundResource(android.R.color.transparent);
-        settingsButton.setColorFilter(getColor(android.R.color.transparent));
-        settingsButton.clearColorFilter();
-        settingsButton.setContentDescription(getString(R.string.pluskey_settings));
-        settingsButton.setPadding(
-                (int) (16 * getResources().getDisplayMetrics().density),
-                (int) (16 * getResources().getDisplayMetrics().density),
-                (int) (16 * getResources().getDisplayMetrics().density),
-                (int) (16 * getResources().getDisplayMetrics().density));
-        tb.addView(settingsButton, new MaterialToolbar.LayoutParams(
-                (int) (56 * getResources().getDisplayMetrics().density),
-                (int) (56 * getResources().getDisplayMetrics().density),
-                Gravity.END | Gravity.CENTER_VERTICAL));
-        settingsButton.setOnClickListener(v -> showSettingsMenu(settingsButton));
-
-        mHalo = findViewById(R.id.pill_halo);
-        mGestureSelector = findViewById(R.id.gesture_selector);
-        mGestureSelector.setOnClickListener(v -> showGestureMenu());
-        mActionIcon = findViewById(R.id.action_icon);
-        mActionLabel = findViewById(R.id.action_label);
-        mActionDesc = findViewById(R.id.action_desc);
-        mPillContent = findViewById(R.id.pill_content);
-        mOpenAppPicker = findViewById(R.id.open_app_picker);
-        mOpenAppPickerLabel = findViewById(R.id.open_app_label);
-        mOpenAppPicker.setOnClickListener(v ->
-                startActivity(new android.content.Intent(this, AppPickerActivity.class)));
-        mCameraPicker = findViewById(R.id.camera_mode_picker);
-        mCameraPickerLabel = findViewById(R.id.camera_mode_label);
-        mCtaButton = findViewById(R.id.cta_button);
-        mChipRow = findViewById(R.id.action_chips);
-
-        mSavedActionId = Settings.getAction(this, mEditingLongPress);
-        // If the user has never picked anything, initialise the focused
-        // chip to the default but DON'T persist it — they'll have to tap Set.
-        int initialFocus = mSavedActionId == Constants.ACTION_UNSET
-                ? Constants.DEFAULT_DISPLAY_ACTION : mSavedActionId;
-
-        setupCameraPicker();
-        setupChipRow(initialFocus);
-        updateGestureSelector();
-        renderFocus(initialFocus, /*animate=*/false);
-        animateEntry();
-    }
-
-    // ---------------------------------------------------------------- chips
-
-    private void setupChipRow(int initialFocusId) {
-        mAdapter = new ActionChipAdapter(this, initialFocusId, this::scrollToCenter);
-
-        // Side padding equal to half the screen width minus half a chip, so
-        // first/last chips can actually reach the centre snap slot.
-        int chipPx = (int) (56 * getResources().getDisplayMetrics().density);
-        int sidePad = (getResources().getDisplayMetrics().widthPixels - chipPx) / 2;
-        mChipRow.setPadding(sidePad, mChipRow.getPaddingTop(),
-                sidePad, mChipRow.getPaddingBottom());
-        mChipRow.setClipToPadding(false);
-
-        LinearLayoutManager lm = new LinearLayoutManager(
-                this, RecyclerView.HORIZONTAL, false);
-        mChipRow.setLayoutManager(lm);
-        mChipRow.setAdapter(mAdapter);
-        mChipRow.setItemAnimator(null);   // no flicker on rebind
-
-        LinearSnapHelper snap = new LinearSnapHelper();
-        snap.attachToRecyclerView(mChipRow);
-
-        // Two-track scroll listener:
-        //   • onScrolled — fires constantly during a fling. Track the chip
-        //     currently nearest the centre and tick a tiny haptic each time
-        //     that "nearest" position changes — gives the premium detent
-        //     feel (like turning a notched dial).
-        //   • onScrollStateChanged → IDLE — settled. Commit the focus
-        //     change (zoom-in title/desc + halo accent crossfade), so the
-        //     pill content only updates when the user has actually stopped
-        //     on something instead of flickering through every chip.
-        final int[] lastDetentPos = { mAdapter.getCenteredPosition() };
-        mChipRow.addOnScrollListener(new RecyclerView.OnScrollListener() {
-            @Override
-            public void onScrolled(@NonNull RecyclerView rv, int dx, int dy) {
-                View centerView = snap.findSnapView(lm);
-                if (centerView == null) return;
-                int pos = lm.getPosition(centerView);
-                if (pos != lastDetentPos[0]) {
-                    lastDetentPos[0] = pos;
-                    mAdapter.setCenteredPosition(pos);
-                    Haptics.scrollDetent(PlusKeyActivity.this);
-                }
-            }
-
-            @Override
-            public void onScrollStateChanged(@NonNull RecyclerView rv, int newState) {
-                if (newState != RecyclerView.SCROLL_STATE_IDLE) return;
-                View centerView = snap.findSnapView(lm);
-                if (centerView == null) return;
-                int pos = lm.getPosition(centerView);
-                int focusId = ActionRegistry.get(pos).id;
-                if (focusId != mFocusedActionId) {
-                    renderFocus(focusId, /*animate=*/true);
-                }
-            }
+        ViewCompat.setOnApplyWindowInsetsListener(findViewById(R.id.root), (v, insets) -> {
+            Insets bars = insets.getInsets(WindowInsetsCompat.Type.systemBars()
+                    | WindowInsetsCompat.Type.displayCutout());
+            // Same padding both sides: in landscape the camera cutout is on
+            // one side only, and padding just that side pushes the page off centre.
+            int side = Math.max(bars.left, bars.right);
+            v.setPadding(side, bars.top, side, bars.bottom);
+            return WindowInsetsCompat.CONSUMED;
         });
 
-        // Centre the initial chip without animation. Two-stage post:
-        //   1) wait for the RecyclerView to lay itself out (post #1) so its
-        //      width and child views exist;
-        //   2) wait one more frame (post #2) so findViewByPosition returns
-        //      the laid-out chip view; then scrollBy the exact pixel delta
-        //      that places that chip's centre at the RecyclerView's centre.
-        // scrollToPositionWithOffset alone doesn't account for our horizontal
-        // padding correctly when clipToPadding=false, hence the manual maths.
-        final int pos = ActionRegistry.indexOf(initialFocusId);
-        mChipRow.post(() -> {
-            lm.scrollToPosition(pos);
-            mChipRow.post(() -> {
-                View v = lm.findViewByPosition(pos);
-                if (v == null) return;
-                int chipCentre = v.getLeft() + v.getWidth() / 2;
-                int rvCentre = mChipRow.getWidth() / 2;
-                mChipRow.scrollBy(chipCentre - rvCentre, 0);
-                mAdapter.setCenteredPosition(pos);
-            });
-        });
-    }
-
-    private void scrollToCenter(int pos) {
-        SmoothScroller s = new LinearSmoothScroller(this) {
-            @Override protected int getHorizontalSnapPreference() { return SNAP_TO_ANY; }
-            @Override protected float calculateSpeedPerPixel(android.util.DisplayMetrics dm) {
-                return 60f / dm.densityDpi;   // smoother / slower than default
-            }
-        };
-        s.setTargetPosition(pos);
-        if (mChipRow.getLayoutManager() != null) {
-            mChipRow.getLayoutManager().startSmoothScroll(s);
-        }
-    }
-
-    private void switchGesture(boolean longPress) {
-        if (mEditingLongPress == longPress) return;
-        mEditingLongPress = longPress;
-        mSavedActionId = Settings.getAction(this, mEditingLongPress);
-        int actionId = mSavedActionId == Constants.ACTION_UNSET
-                ? Constants.DEFAULT_DISPLAY_ACTION : mSavedActionId;
-        updateGestureSelector();
-        renderFocus(actionId, /*animate=*/true);
-        int pos = ActionRegistry.indexOf(actionId);
-        mAdapter.setCenteredPosition(pos);
-        scrollToCenter(pos);
-        Haptics.scrollDetent(this);
-    }
-
-    private void updateGestureSelector() {
-        mGestureSelector.setText(getString(mEditingLongPress
-                ? R.string.long_press : R.string.short_press) + "  v");
-    }
-
-    private void showGestureMenu() {
-        PopupMenu pm = new PopupMenu(this, mGestureSelector, Gravity.END);
-        pm.getMenu().add(0, 0, 0, R.string.short_press);
-        pm.getMenu().add(0, 1, 1, R.string.long_press);
-        pm.setOnMenuItemClickListener(item -> {
-            switchGesture(item.getItemId() == 1);
+        MaterialToolbar toolbar = findViewById(R.id.toolbar);
+        toolbar.setNavigationOnClickListener(v -> finish());
+        toolbar.setOnMenuItemClickListener(item -> {
+            if (item.getItemId() != R.id.menu_options) return false;
+            new OptionsSheet(this).show();
             return true;
         });
-        pm.show();
-    }
 
-    private void showSettingsMenu(View anchor) {
-        PopupMenu pm = new PopupMenu(this, anchor, Gravity.END);
-        pm.getMenu().add(0, 0, 0, R.string.setting_short_screen_on_only)
-                .setCheckable(true)
-                .setChecked(Settings.isShortPressScreenOnOnly(this));
-        pm.getMenu().add(0, 1, 1, R.string.setting_camera_trigger)
-                .setCheckable(true)
-                .setChecked(Settings.isCameraTriggerEnabled(this));
-        pm.getMenu().add(0, 2, 2, R.string.setting_camera_trigger_apps);
-        pm.setOnMenuItemClickListener(item -> {
-            boolean enabled = !item.isChecked();
-            if (item.getItemId() == 0) {
-                Settings.setShortPressScreenOnOnly(this, enabled);
-            } else if (item.getItemId() == 1) {
-                Settings.setCameraTriggerEnabled(this, enabled);
-            } else if (item.getItemId() == 2) {
-                startActivity(new android.content.Intent(this, AppPickerActivity.class)
-                        .putExtra(AppPickerActivity.EXTRA_MODE,
-                                AppPickerActivity.MODE_CAMERA_TRIGGER));
-                return true;
+        mRingView = findViewById(R.id.ring);
+        mRingView.setRing(mRing);
+        ((RingView) findViewById(R.id.ring_glow)).setRing(mRing);
+        mRingContent = findViewById(R.id.ring_content);
+        // Keep the text inside the ring whatever the screen size.
+        mRingView.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            int width = mRingView.innerWidth()
+                    - Math.round(24 * getResources().getDisplayMetrics().density);
+            ViewGroup.LayoutParams lp = mRingContent.getLayoutParams();
+            if (width > 0 && lp.width != width) {
+                lp.width = width;
+                mRingContent.post(() -> {
+                    mRingContent.setLayoutParams(lp);
+                    fitTitle();
+                });
             }
-            item.setChecked(enabled);
-            return true;
         });
-        pm.show();
+
+        // With a large font the content can be taller than the ring's hole;
+        // shrink it to fit rather than let it run over the ring.
+        mRingContent.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            int room = mRingView.innerHeight();
+            float scale = room > 0 && b - t > room ? (float) room / (b - t) : 1f;
+            v.setScaleX(scale);
+            v.setScaleY(scale);
+        });
+
+        mIcon = findViewById(R.id.action_icon);
+        mTitle = findViewById(R.id.action_title);
+        mTitleSize = mTitle.getTextSize();
+        mTitle.addOnLayoutChangeListener((v, l, t, r, b, ol, ot, or, ob) -> {
+            if (r - l != or - ol) v.post(this::fitTitle);
+        });
+        mDesc = findViewById(R.id.action_desc);
+        mChip = findViewById(R.id.app_chip);
+        mChip.setOnClickListener(v -> pickApp(false));
+        mCta = findViewById(R.id.cta);
+        mCta.setOnClickListener(v -> assign());
+
+        // Swipe across the ring to step through the actions, like the row below.
+        GestureDetector swipe = new GestureDetector(this,
+                new GestureDetector.SimpleOnGestureListener() {
+                    @Override
+                    public boolean onDown(MotionEvent e) {
+                        return true;
+                    }
+
+                    @Override
+                    public boolean onFling(MotionEvent e1, MotionEvent e2, float vx, float vy) {
+                        if (Math.abs(vx) < Math.abs(vy) * 1.2f) return false;
+                        step(vx < 0 ? 1 : -1);
+                        return true;
+                    }
+                });
+        findViewById(R.id.stage).setOnTouchListener((v, e) -> swipe.onTouchEvent(e));
+
+        mShown = Actions.shown(this);
+        mCarousel = new ActionCarousel(findViewById(R.id.carousel), mShown, id -> {
+            if (id == mFocused) return;
+            mFocused = id;
+            bind(true);
+        });
+
+        mLongPress = savedInstanceState != null && savedInstanceState.getBoolean(STATE_HOLD);
+        mFocused = savedInstanceState != null
+                ? savedInstanceState.getInt(STATE_FOCUSED) : Settings.getAction(this, mLongPress);
+        if (mCarousel.indexOf(mFocused) < 0) mFocused = Settings.getAction(this, mLongPress);
+
+        MaterialButtonToggleGroup gesture = findViewById(R.id.gesture);
+        gesture.check(mLongPress ? R.id.gesture_hold : R.id.gesture_press);
+        gesture.addOnButtonCheckedListener((group, id, checked) -> {
+            // Also called when the page restores its own state: not a change.
+            if (!checked || (id == R.id.gesture_hold) == mLongPress) return;
+            mLongPress = id == R.id.gesture_hold;
+            Feedback.touchClick(this);
+            mFocused = Settings.getAction(this, mLongPress);
+            mCarousel.centerOn(mFocused, true);
+            bind(true);
+        });
+
+        mAppPicker = registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(), result -> {
+                    boolean set = mSetAfterPick;
+                    mSetAfterPick = false;
+                    if (result.getResultCode() != RESULT_OK || result.getData() == null) return;
+                    String pkg = result.getData().getStringExtra(AppPickerActivity.EXTRA_PKG);
+                    if (mFocused == Constants.ACTION_CAMERA) {
+                        Settings.setCameraApp(this, pkg);
+                    } else {
+                        Settings.setOpenApp(this, pkg);
+                    }
+                    if (set) {
+                        Settings.setAction(this, mLongPress, mFocused);
+                        refreshActions();
+                    }
+                    bind(false);
+                });
+
+        mCarousel.centerOn(mFocused, false);
+        bind(false);
     }
 
-    // -------------------------------------------------------------- focused
-
-    /** Update the central pill (icon, label, description, halo colour, camera
-     *  picker visibility) and the bottom CTA to reflect the focused chip. */
-    private void renderFocus(int actionId, boolean animate) {
-        mFocusedActionId = actionId;
-        ActionRegistry.Item item = ActionRegistry.get(ActionRegistry.indexOf(actionId));
-        int accent = getColor(item.color);
-
-        mHalo.setAccent(accent, animate);
-
-        mActionIcon.setImageResource(item.icon);
-        mActionIcon.setImageTintList(ColorStateList.valueOf(accent));
-
-        mActionLabel.setText(item.label);
-        mActionDesc.setText(descriptionFor(item));
-
-        mCameraPicker.setVisibility(
-                actionId == Constants.ACTION_CAMERA ? View.VISIBLE : View.GONE);
-        if (actionId == Constants.ACTION_CAMERA) {
-            mCameraPickerLabel.setText(cameraModeLabel(Settings.getCameraMode(this)));
-        }
-
-        // Open-app picker pill — visible only on this action so the
-        // affordance "tap to change app" is unmistakable. Shows the chosen
-        // app's display name, or a "Choose app" prompt when none is set.
-        boolean isOpenApp = actionId == Constants.ACTION_OPEN_APP;
-        mOpenAppPicker.setVisibility(isOpenApp ? View.VISIBLE : View.GONE);
-        if (isOpenApp) {
-            String pkg = Settings.getOpenAppPkg(this);
-            String label = pkg == null ? null : appLabelFor(pkg);
-            mOpenAppPickerLabel.setText(label != null ? label
-                    : getString(R.string.action_open_app_pick_summary));
-        }
-
-        if (animate) {
-            zoomIn(mActionIcon);
-            zoomIn(mActionLabel);
-            zoomIn(mActionDesc);
-            if (mCameraPicker.getVisibility() == View.VISIBLE) zoomIn(mCameraPicker);
-            if (mOpenAppPicker.getVisibility() == View.VISIBLE) zoomIn(mOpenAppPicker);
-        }
-
-        updateCta();
+    @Override
+    protected void onSaveInstanceState(Bundle out) {
+        super.onSaveInstanceState(out);
+        out.putBoolean(STATE_HOLD, mLongPress);
+        out.putInt(STATE_FOCUSED, mFocused);
     }
 
-    /** Description text. The "Open app" action substitutes the chosen app's
-     *  display name when one is configured, falling back to the generic
-     *  "Choose app" prompt otherwise. */
-    private CharSequence descriptionFor(ActionRegistry.Item item) {
-        if (item.id == Constants.ACTION_OPEN_APP) {
-            String pkg = Settings.getOpenAppPkg(this);
-            if (pkg != null) {
-                String label = appLabelFor(pkg);
-                if (label != null) {
-                    return getString(R.string.action_open_app_desc_named, label);
-                }
-            }
-            return getString(R.string.action_open_app_desc);
-        }
-        return getString(item.desc);
+    @Override
+    protected void onResume() {
+        super.onResume();
+        sResumed = new WeakReference<>(this);
+        refreshActions();
+        bind(false);
     }
 
-    private String appLabelFor(String pkg) {
-        try {
-            return getPackageManager()
-                    .getApplicationLabel(getPackageManager().getApplicationInfo(pkg, 0))
-                    .toString();
-        } catch (Exception e) { return null; }
+    /**
+     * Updates the row when an action's app was installed or removed while
+     * away, such as the Google app for Circle to Search, or when a choice
+     * that can't run any more was replaced.
+     */
+    private void refreshActions() {
+        List<Actions.Item> shown = Actions.shown(this);
+        if (shown.equals(mShown)) return;
+        mShown = shown;
+        mCarousel.setItems(shown);
+        if (mCarousel.indexOf(mFocused) < 0) mFocused = Settings.getAction(this, mLongPress);
+        mCarousel.centerOn(mFocused, false);
     }
 
-    private String cameraModeLabel(int mode) {
-        int[] names = {
-                R.string.camera_mode_photo, R.string.camera_mode_video,
-                R.string.camera_mode_selfie, R.string.camera_mode_portrait,
-                R.string.camera_mode_macro, R.string.camera_mode_slo_mo
-        };
-        return getString(names[Math.max(0, Math.min(mode, names.length - 1))]);
+    @Override
+    protected void onPause() {
+        if (sResumed.get() == this) sResumed.clear();
+        super.onPause();
     }
 
-    // ----------------------------------------------------------------- CTA
+    @Override
+    protected void onDestroy() {
+        mRing.stop();
+        super.onDestroy();
+    }
 
-    private void updateCta() {
-        boolean isCurrent = mFocusedActionId == mSavedActionId;
-        if (isCurrent) {
-            mCtaButton.setText(R.string.in_use);
-            mCtaButton.setAlpha(0.55f);
-            mCtaButton.setClickable(false);
-            mCtaButton.setOnClickListener(null);
+    /** Shows the focused action in the ring and the state of the button. */
+    private void bind(boolean animate) {
+        Actions.Item item = Actions.get(mFocused);
+
+        int[] colors = new int[item.colors.length];
+        for (int i = 0; i < colors.length; i++) colors[i] = getColor(item.colors[i]);
+        mRing.setColors(colors, animate);
+
+        mIcon.setImageResource(item.icon);
+        mTitle.setText(item.label);
+        fitTitle();
+
+        String app = null;
+        if (item.id == Constants.ACTION_CAMERA) {
+            String pkg = Settings.getCameraApp(this);
+            app = label(pkg != null ? pkg : CameraAction.defaultCamera(this, false));
+            if (app == null) app = getString(R.string.action_camera);
+            bindChip(pkg, pkg == null ? getString(R.string.default_camera) : label(pkg));
+        } else if (item.id == Constants.ACTION_OPEN_APP) {
+            String pkg = Settings.getOpenApp(this);
+            app = label(pkg);
+            bindChip(pkg, app != null ? app : getString(R.string.choose_app));
         } else {
-            mCtaButton.setText(R.string.set_action);
-            mCtaButton.setAlpha(1f);
-            mCtaButton.setClickable(true);
-            mCtaButton.setOnClickListener(v -> commitFocusedAction());
+            mChip.setVisibility(View.GONE);
+        }
+
+        if (item.id == Constants.ACTION_NONE) {
+            mDesc.setText(mLongPress ? R.string.desc_none_hold : R.string.desc_none_press);
+        } else {
+            String does = item.id == Constants.ACTION_OPEN_APP && app == null
+                    ? getString(R.string.action_open_app_pick)
+                    : getString(item.does, app);
+            mDesc.setText(getString(mLongPress ? R.string.desc_hold : R.string.desc_press, does));
+        }
+
+        boolean inUse = Settings.getAction(this, mLongPress) == mFocused;
+        mCta.setText(inUse ? R.string.in_use : R.string.set);
+        mCta.setEnabled(!inUse);
+    }
+
+    /**
+     * Shrinks the title until its longest word fits on one line, so a large
+     * font size wraps between words ("Sound & / vibration") and never inside one.
+     */
+    private void fitTitle() {
+        // The title's own width once laid out (narrower in landscape, where
+        // the icon sits beside it), else the width the ring allows.
+        int width = mTitle.getWidth() > 0
+                ? mTitle.getWidth() : mRingContent.getLayoutParams().width;
+        if (width <= 0) return;
+        float min = 14 * getResources().getDisplayMetrics().scaledDensity;
+        android.text.TextPaint paint = new android.text.TextPaint(mTitle.getPaint());
+        float size = mTitleSize;
+        String[] words = mTitle.getText().toString().split("\\s+");
+        while (size > min) {
+            paint.setTextSize(size);
+            float widest = 0;
+            for (String w : words) widest = Math.max(widest, paint.measureText(w));
+            if (widest <= width) break;
+            size -= getResources().getDisplayMetrics().density;
+        }
+        mTitle.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Math.max(size, min));
+    }
+
+    /**
+     * The chip is one TextView with the app icon and the unfold arrow as
+     * compound drawables, so a long name is shortened but never pushes the
+     * arrow out, and the whole chip stays centred.
+     */
+    private void bindChip(String pkg, CharSequence text) {
+        mChip.setVisibility(View.VISIBLE);
+        mChip.setText(text);
+        // Never wider than the ring's content, minus its own margins.
+        mChip.setMaxWidth(Math.max(0, mRingContent.getLayoutParams().width));
+        int size = Math.round(20 * getResources().getDisplayMetrics().density);
+        Drawable icon = null;
+        if (pkg != null) {
+            try {
+                icon = getPackageManager().getApplicationIcon(pkg);
+                icon.setBounds(0, 0, size, size);
+            } catch (PackageManager.NameNotFoundException ignored) {
+            }
+        }
+        int arrowSize = Math.round(16 * getResources().getDisplayMetrics().density);
+        Drawable arrow = getDrawable(R.drawable.ic_unfold);
+        arrow.setBounds(0, 0, arrowSize, arrowSize);
+        mChip.setCompoundDrawablesRelative(icon, null, arrow, null);
+    }
+
+    private String label(String pkg) {
+        if (pkg == null) return null;
+        try {
+            PackageManager pm = getPackageManager();
+            return pm.getApplicationInfo(pkg, 0).loadLabel(pm).toString();
+        } catch (PackageManager.NameNotFoundException e) {
+            return null;
         }
     }
 
-    private void commitFocusedAction() {
-        // For Open app, route through the picker if no app has been chosen
-        // yet — committing without a target would be useless.
-        if (mFocusedActionId == Constants.ACTION_OPEN_APP
-                && Settings.getOpenAppPkg(this) == null) {
-            startActivity(new android.content.Intent(this, AppPickerActivity.class));
+    /** Moves the focus one action along; the content slides the same way. */
+    private void step(int dir) {
+        int index = mCarousel.indexOf(mFocused) + dir;
+        if (index < 0 || index >= mCarousel.size()) return;
+        mFocused = mCarousel.idAt(index);
+        Feedback.touchTick(this);
+        mCarousel.centerOn(mFocused, true);
+        float shift = 48 * getResources().getDisplayMetrics().density * dir;
+        mRingContent.animate().cancel();
+        mRingContent.setTranslationX(shift);
+        mRingContent.setAlpha(0f);
+        mRingContent.animate().translationX(0f).alpha(1f).setDuration(220).start();
+        bind(true);
+    }
+
+    private void assign() {
+        if (mFocused == Constants.ACTION_OPEN_APP && Settings.getOpenApp(this) == null) {
+            pickApp(true);
             return;
         }
-        Settings.setAction(this, mEditingLongPress, mFocusedActionId);
-        mSavedActionId = mFocusedActionId;
-        updateCta();
+        Settings.setAction(this, mLongPress, mFocused);
+        refreshActions();
+        Feedback.touchClick(this);
+        mRing.pulse(mLongPress);
+        bind(false);
     }
 
-    // ---------------------------------------------------- camera mode popup
-
-    private void setupCameraPicker() {
-        mCameraPicker.setOnClickListener(v -> {
-            PopupMenu pm = new PopupMenu(this, v, Gravity.CENTER);
-            int[] names = {
-                    R.string.camera_mode_photo, R.string.camera_mode_video,
-                    R.string.camera_mode_selfie, R.string.camera_mode_portrait,
-                    R.string.camera_mode_macro, R.string.camera_mode_slo_mo
-            };
-            for (int i = 0; i < names.length; i++) {
-                pm.getMenu().add(0, i, i, names[i]);
-            }
-            pm.setOnMenuItemClickListener(it -> {
-                int mode = it.getItemId();
-                Settings.setCameraMode(PlusKeyActivity.this, mode);
-                mCameraPickerLabel.setText(cameraModeLabel(mode));
-                return true;
-            });
-            pm.show();
-        });
+    /** Opens the app picker for the focused action; {@code thenSet} also assigns it. */
+    private void pickApp(boolean thenSet) {
+        boolean camera = mFocused == Constants.ACTION_CAMERA;
+        mSetAfterPick = thenSet;
+        mAppPicker.launch(new Intent(this, AppPickerActivity.class)
+                .putExtra(AppPickerActivity.EXTRA_CAMERA, camera)
+                .putExtra(AppPickerActivity.EXTRA_PKG,
+                        camera ? Settings.getCameraApp(this) : Settings.getOpenApp(this)));
     }
-
-    // ----------------------------------------------------------- animations
-
-    private void zoomIn(View v) {
-        v.animate().cancel();
-        v.setAlpha(0f);
-        v.setScaleX(0.85f);
-        v.setScaleY(0.85f);
-        v.animate().alpha(1f).scaleX(1f).scaleY(1f)
-                .setDuration(280)
-                // No overshoot — we want a smooth zoom-to-rest without the
-                // bouncy spring that the previous OvershootInterpolator gave.
-                .setInterpolator(new DecelerateInterpolator(2.2f))
-                .start();
-    }
-
-    private void animateEntry() {
-        mHalo.setScaleX(0.92f); mHalo.setScaleY(0.92f); mHalo.setAlpha(0f);
-        mHalo.animate().scaleX(1f).scaleY(1f).alpha(1f)
-                .setDuration(560).setInterpolator(new DecelerateInterpolator(1.6f))
-                .start();
-
-        mChipRow.setTranslationY(120f);
-        mChipRow.setAlpha(0f);
-        mChipRow.animate().translationY(0).alpha(1f)
-                .setStartDelay(140).setDuration(420)
-                .setInterpolator(new DecelerateInterpolator(1.4f))
-                .start();
-    }
-
 }

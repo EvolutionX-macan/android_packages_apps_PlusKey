@@ -1,24 +1,27 @@
+/*
+ * SPDX-FileCopyrightText: 2026 AxionOS-macan
+ * SPDX-License-Identifier: Apache-2.0
+ */
+
 package com.oplus.pluskey.actions;
+
 
 import android.app.NotificationManager;
 import android.content.Context;
+import android.provider.Settings;
 
+import com.oplus.pluskey.Constants;
 import com.oplus.pluskey.R;
 
-public class DndAction implements Action {
+/** Turns Do Not Disturb (priority only) on or off. */
+class DndAction implements SimpleAction {
     @Override
     public void run(Context ctx) {
         NotificationManager nm = ctx.getSystemService(NotificationManager.class);
-        if (nm == null || !nm.isNotificationPolicyAccessGranted()) {
-            Feedback.show(ctx, R.string.feedback_dnd_no_perm);
-            return;
-        }
-        boolean on = nm.getCurrentInterruptionFilter() == NotificationManager.INTERRUPTION_FILTER_NONE
-                  || nm.getCurrentInterruptionFilter() == NotificationManager.INTERRUPTION_FILTER_PRIORITY;
-        nm.setInterruptionFilter(on
-                ? NotificationManager.INTERRUPTION_FILTER_ALL
-                : NotificationManager.INTERRUPTION_FILTER_PRIORITY);
-        Haptics.confirm(ctx);
-        Feedback.show(ctx, on ? R.string.feedback_dnd_off : R.string.feedback_dnd_on);
+        boolean on = nm.getZenMode() != Settings.Global.ZEN_MODE_OFF;
+        nm.setZenMode(on ? Settings.Global.ZEN_MODE_OFF
+                : Settings.Global.ZEN_MODE_IMPORTANT_INTERRUPTIONS, null, Constants.TAG);
+        Feedback.click(ctx);
+        Feedback.toast(ctx, on ? R.string.feedback_dnd_off : R.string.feedback_dnd_on);
     }
 }
